@@ -6,7 +6,7 @@ and reblogs them (a reblog is the Mastodon version of a retweet).
 Run 'python register_app.py' first, otherwise the credentials are missing.
 """
 
-from mastodon import Mastodon, MastodonAPIError, MastodonNetworkError
+from mastodon import MastodonAPIError, MastodonNetworkError
 
 import config
 
@@ -22,10 +22,7 @@ LIMIT = 3
 def reblog_hashtag(hashtag=HASHTAG, limit=LIMIT):
     """Reblog the latest posts that carry the given hashtag."""
     # Connect to the API with the stored access token
-    mastodon = Mastodon(
-        access_token=str(config.USER_CRED_FILE),
-        api_base_url=config.API_BASE_URL,
-    )
+    mastodon = config.create_client()
 
     # Retrieve the latest posts with the hashtag
     posts = mastodon.timeline_hashtag(hashtag, limit=limit)
@@ -47,7 +44,6 @@ def reblog_hashtag(hashtag=HASHTAG, limit=LIMIT):
 
 if __name__ == "__main__":
     try:
-        config.require_user_credentials()
         reblog_hashtag()
     except MastodonNetworkError:
         print(f"Could not reach the instance at {config.API_BASE_URL}.")
