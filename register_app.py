@@ -7,11 +7,15 @@ You only need to run this script once. It creates two files:
 
 Both files are secret. They are excluded in .gitignore - never commit them.
 
-Note: this simple email/password login does not work if your account uses
-two-factor authentication. In that case you need the OAuth2 flow instead.
+How the login works:
+Mastodon removed the simple email/password login in version 4.4.0. So we use
+the OAuth2 authorization code flow instead. The script opens a page in your
+browser, you approve the app there, and Mastodon shows you a code. You paste
+that code back into the terminal, and the script exchanges it for an access
+token. Sounds like a lot, but you only do it once.
 """
 
-import sys
+import webbrowser
 
 from mastodon import (
     Mastodon,
@@ -24,12 +28,6 @@ import config
 
 
 def main():
-    # Make sure the .env file was filled in before we call the API
-    if not config.EMAIL or not config.PASSWORD:
-        print("MASTODON_EMAIL or MASTODON_PASSWORD is missing.")
-        print("Copy .env.example to .env and fill in your login data.")
-        sys.exit(1)
-
     # Do not register the app a second time - that would create a new app
     # on Mastodon and make the existing credentials useless
     if config.CLIENT_CRED_FILE.exists():
@@ -37,23 +35,42 @@ def main():
     else:
         # Step 1: create the app and save the client credentials
         Mastodon.create_app(
-            config.APP_NAME,                              # name of your app
-            api_base_url=config.API_BASE_URL,             # URL of the Mastodon instance
-            to_file=str(config.CLIENT_CRED_FILE),         # file to store the app credentials
+            config.APP_NAME,                          # name of your app
+            api_base_url=config.API_BASE_URL,         # URL of the Mastodon instance
+            scopes=config.SCOPES,                     # permissions we ask for
+            redirect_uris=config.REDIRECT_URI,        # show the code in the browser
+            to_file=str(config.CLIENT_CRED_FILE),     # file to store the app credentials
         )
         print(f"App registered. Client credentials saved in '{config.CLIENT_CRED_FILE.name}'.")
 
-    # Step 2: log in with the bot account and save the user credentials
-    print("Logging in the user...")
+    # Step 2: let the user approve the app in the browser
     mastodon = Mastodon(
         client_id=str(config.CLIENT_CRED_FILE),
         api_base_url=config.API_BASE_URL,
     )
 
+    auth_url = mastodon.auth_request_url(
+        scopes=config.SCOPES,
+        redirect_uris=config.REDIRECT_URI,
+    )
+
+    print()
+    print("Please open this page and approve the app:")
+    print(auth_url)
+    print()
+    webbrowser.open(auth_url)
+
+    code = input("Paste the code from the browser here: ").strip()
+    if not code:
+        print("No code entered - stopping here.")
+        return
+
+    # Step 3: exchange the code for an access token and save it
     mastodon.log_in(
-        config.EMAIL,                                     # email of your Mastodon account
-        config.PASSWORD,                                  # password of your Mastodon account
-        to_file=str(config.USER_CRED_FILE),               # file to store the access token
+        code=code,
+        scopes=config.SCOPES,
+        redirect_uri=config.REDIRECT_URI,
+        to_file=str(config.USER_CRED_FILE),
     )
     print(f"Login successful. User credentials saved in '{config.USER_CRED_FILE.name}'.")
     print("You can now run 'python test_bot.py'.")
@@ -64,10 +81,11 @@ if __name__ == "__main__":
     try:
         main()
     except MastodonUnauthorizedError:
-        print("Login failed: invalid email or password.")
-        print("If your account uses two-factor authentication, use the OAuth2 flow instead.")
-    except MastodonIllegalArgumentError:
-        print("Login failed: check the client credentials or the base URL in your .env file.")
+        print("The instance refused the request. Is the app still approved in your settings?")
+    except MastodonIllegalArgumentError as error:
+        print(f"Login failed: {error}")
+        print("Most likely the code was wrong, or it was already used once.")
+        print("Just run the script again to get a fresh code.")
     except MastodonNetworkError:
         print(f"Could not reach the instance at {config.API_BASE_URL}.")
     except Exception as error:
