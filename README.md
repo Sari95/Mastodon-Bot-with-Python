@@ -23,8 +23,13 @@ That makes a simple bot a good place to start.
 
 - Python 3.9 or newer
 - An account on a Mastodon instance, for example [techhub.social](https://techhub.social)
-- The account must **not** use two-factor authentication for this simple login.
-  With 2FA enabled you need the OAuth2 flow instead.
+
+> **Note on the login:** Mastodon removed the email/password login (the OAuth password
+> grant) in version 4.4.0. Older tutorials still use `log_in(email, password)` — that
+> does not work anymore and fails with
+> *"Password flow is no longer supported in Mastodon 4.4.0 and later."*
+> This project uses the authorization code flow instead: you approve the app once in the
+> browser and paste the code back into the terminal.
 
 ## Setup
 
@@ -46,12 +51,13 @@ copy .env.example .env              # Windows
 # cp .env.example .env              # macOS / Linux
 ```
 
-Now open `.env` and fill in your instance URL, your email and your password.
+Now open `.env` and set your instance URL and the app name.
 
 ## Run it
 
 ```bash
-# Register the app - only once, creates the two .secret files
+# Register the app - only once, creates the two .secret files.
+# It opens your browser, you approve the app, and paste the code back here.
 python register_app.py
 
 # Publish a first post
@@ -61,13 +67,20 @@ python test_bot.py
 python reblog_bot.py
 ```
 
+### Shortcut without the browser step
+
+If you prefer, you can skip `register_app.py` completely: in Mastodon go to
+**Preferences > Development > New application**, create an app with the scopes
+`read` and `write`, copy its access token, and put it into `MASTODON_ACCESS_TOKEN`
+in your `.env`. The other two scripts pick it up automatically.
+
 ## Security
 
 `.env`, `pytooter_clientcred.secret` and `pytooter_usercred.secret` contain your
 credentials. They are listed in `.gitignore` and must never be committed.
 
-The password is only used once, in `register_app.py`. After that the bot works
-with the access token in `pytooter_usercred.secret`.
+Your password never touches this code. The bot works with an access token, and you
+can revoke that token any time under **Preferences > Account > Authorized apps**.
 
 ## Please use bots responsibly
 
